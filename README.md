@@ -1,20 +1,19 @@
 # telegram-entities-to-html
 
-Converts [Telegram message entities](https://core.telegram.org/bots/api#messageentity) to HTML that is safe to show in
-a help desk, a CRM or a web page.
+Converts [Telegram message entities](https://core.telegram.org/bots/api#messageentity) and
+[rich messages](https://core.telegram.org/bots/api#richmessage) to HTML that is safe to show in a help desk, a CRM or a
+web page.
 
 - **Safe.** All text and attribute values are escaped. Links keep only known schemes, so `javascript:` never gets into
   an `href`.
 - **Correct.** Nested and overlapping entities become properly nested tags; no text is lost or repeated.
-- **Small.** No dependencies, one file, works in Node.js and browsers.
+- **Complete.** Every entity, text and block type of the Bot API as of 2026-11-22. A newer type keeps its text.
+- **Small.** No dependencies, works in Node.js and browsers.
 
 ## Install
 
-Until the first npm release, install the package attached to a
-[GitHub release](https://github.com/chrtkv/telegram-entities-to-html/releases):
-
 ```bash
-npm install https://github.com/chrtkv/telegram-entities-to-html/releases/download/v0.1.0/telegram-entities-to-html-0.1.0.tgz
+npm install telegram-entities-to-html
 ```
 
 ## Usage
@@ -37,9 +36,13 @@ messageToHtml({
 
 ### API
 
-- `messageToHtml(message, options?)` reads `text` with `entities`, or `caption` with `caption_entities` if the message
-  has no text. Returns an empty string if it has neither.
-- `entitiesToHtml(text, entities?, options?)` does the same for any text and list of entities.
+- `messageToHtml(message, options?)` reads `rich_message`, `text` with `entities`, or `caption` with `caption_entities`,
+  whichever the message has. Returns an empty string if it has none.
+- `entitiesToHtml(text, entities?, options?)` converts any text and list of entities: a poll question
+  (`poll.question`, `poll.question_entities`), a checklist task (`task.text`, `task.text_entities`), a quote
+  (`quote.text`, `quote.entities`).
+- `richMessageToHtml(richMessage, options?)` converts a rich message.
+- `richTextToHtml(richText, options?)` converts a piece of its text, such as an item of `quote.rich_texts`.
 - `escapeHtml(text)` escapes text for HTML content and quoted attributes.
 - `safeUrl(url)` returns the URL, or `undefined` if its scheme is not `http`, `https`, `ftp`, `mailto`, `tel`, `tg`,
   `ton` or `tonsite`. An address without a scheme gets `http://`.
@@ -67,25 +70,67 @@ Line breaks stay `\n`. Show them with `white-space: pre-wrap`, or replace them w
 | `mention` | `<a class="tg-mention" href="https://t.me/…">` |
 | `text_mention` | `<a class="tg-text-mention" href="tg://user?id=…">`, or `https://t.me/…` if the user has a username |
 | `custom_emoji` | `<span class="tg-custom-emoji" data-custom-emoji-id="…">` |
-| `date_time` | `<time class="tg-date-time" datetime="…">` |
+| `date_time` | `<time class="tg-date-time" datetime="…" data-date-time-format="…">` |
 | `hashtag`, `cashtag`, `bot_command` | `<span class="tg-hashtag">`, `tg-cashtag`, `tg-bot-command` |
+| `bank_card_number`, `ton_address` | `<span class="tg-bank-card-number">`, `tg-ton-address` |
 
 An unknown entity type leaves its text without a tag. A link with an unsafe address keeps its text and loses its `href`.
 
+### Rich messages
+
+Text inside a rich message gets the same tags as the entities above: `url` is rendered as `text_link` and
+`email_address` as `email`, and the `elements` option sees them under these names. The rest:
+
+| Text | HTML |
+|---|---|
+| `subscript`, `superscript`, `marked` | `<sub class="tg-subscript">`, `<sup class="tg-superscript">`, `<mark class="tg-marked">` |
+| `mathematical_expression` | `<code class="tg-math">` with the LaTeX source |
+| `anchor`, `anchor_link` | `<a class="tg-anchor" id="tg-anchor-…">`, `<a class="tg-anchor-link" href="#tg-anchor-…">` |
+| `reference`, `reference_link` | `<span class="tg-reference" id="tg-reference-…">`, `<a class="tg-reference-link" href="#tg-reference-…">` |
+| `button` | `<a class="tg-button" href="…">` if it opens a URL, otherwise `<span class="tg-button">` |
+
+| Block | HTML |
+|---|---|
+| `paragraph`, `heading`, `footer` | `<p class="tg-paragraph">`, `<h1 class="tg-heading">` to `<h6>`, `<footer class="tg-footer">` |
+| `pre` | the same as the `pre` entity |
+| `mathematical_expression` | `<pre class="tg-math-block">` with the LaTeX source |
+| `list` | `<ul class="tg-list">` or `<ol>` with `<li class="tg-list-item">`; checkboxes are `☑` and `☐` |
+| `blockquote`, `expandable_blockquote`, `pullquote` | `<blockquote class="tg-blockquote">`, `tg-expandable-blockquote`, `<aside class="tg-pullquote">` |
+| `table` | `<table class="tg-table">`, also `tg-table-bordered`, `tg-table-striped`, `tg-table-compact` |
+| `details` | `<details class="tg-details"><summary class="tg-summary">` |
+| `divider`, `anchor` | `<hr class="tg-divider">`, `<a class="tg-anchor" id="tg-anchor-…">` |
+| `buttons` | `<p class="tg-buttons">` |
+| `map` | `<figure class="tg-map">` with a link to OpenStreetMap |
+| `photo`, `video`, `animation`, `audio`, `voice_note`, `document` | `<figure class="tg-photo">` and so on |
+| `collage`, `slideshow` | `<figure class="tg-collage">`, `<figure class="tg-slideshow">` with a figure for each file |
+
+Credits are `<cite class="tg-credit">`, captions `<figcaption class="tg-caption">`.
+
+A message holds a `file_id`, not an address, so a file is shown as its name or kind (`[photo]`). To show the file itself,
+return its address from `mediaUrl`:
+
+```ts
+richMessageToHtml(message.rich_message, {
+  mediaUrl: block => block.type === 'photo' ? myUrls.get(block.photo?.at(-1)?.file_id) : undefined,
+})
+```
+
 ### Your own tags
 
-`elements` chooses what an entity is wrapped in, outermost first. Return `defaults` to keep the standard elements, or an
+`elements` chooses what a piece of formatted text is wrapped in, outermost first. Return `defaults` to keep the standard elements, or an
 empty array for plain text. Attribute values are escaped for you.
 
 ```ts
 messageToHtml(message, {
-  elements: (entity, text, defaults) => {
-    if (entity.type === 'underline') return [{ tag: 'u' }]
-    if (entity.type === 'hashtag') return []
+  elements: (formatting, text, defaults) => {
+    if (formatting.type === 'underline') return [{ tag: 'u' }]
+    if (formatting.type === 'hashtag') return []
     return defaults
   },
 })
 ```
+
+It is not called for the blocks of a rich message (except `pre`), its buttons, anchors and references.
 
 Tag and attribute names are written as they are: never take them from the message. Pass a URL from the message through
 `safeUrl`.
@@ -99,7 +144,7 @@ differs:
 - an entity inside another one, or crossing its end, no longer repeats text;
 - links with an unsafe scheme lose their `href`, and an address without a scheme gets `http://`;
 - spaces are removed from `tel:` addresses;
-- `date_time` is supported;
+- `date_time`, `bank_card_number`, `ton_address` and rich messages are supported;
 - a message without text gives an empty string instead of an error;
 - the `elements` option replaces renderer classes.
 
@@ -111,6 +156,12 @@ The tests are TypeScript that Node.js runs as is, so they need Node.js 22.18 or 
 pnpm install
 pnpm check
 ```
+
+`test/rich.test.ts` lists every type from `@grammyjs/types`. After an update of that package the type check fails if the
+Bot API has a type the library does not know.
+
+To release, raise `version` and publish a GitHub release with the tag `v<version>`: the `publish` workflow sends it to
+npm.
 
 ## License
 
