@@ -137,11 +137,17 @@ function renderButton(button: RichButton, options: RichOptions): string {
 
 /** Converts the text of a rich message, for example a quote from one (`quote.rich_texts`), to HTML. */
 export function richTextToHtml(text: RichText | undefined, options: RichOptions = {}): string {
-  if (text === undefined) return ''
-  if (typeof text === 'string') return escapeHtml(text)
-  if (isArray(text)) return text.map(part => richTextToHtml(part, options)).join('')
+  return textToHtml(text, options, '<br>')
+}
 
-  const content = richTextToHtml(text.text ?? text.alternative_text ?? text.expression, options)
+function textToHtml(text: RichText | undefined, options: RichOptions, lineBreak: string): string {
+  if (text === undefined) return ''
+  if (typeof text === 'string') return escapeHtml(text).replaceAll('\n', lineBreak)
+  if (isArray(text)) return text.map(part => textToHtml(part, options, lineBreak)).join('')
+
+  const content = text.expression === undefined
+    ? textToHtml(text.text ?? text.alternative_text, options, lineBreak)
+    : escapeHtml(text.expression)
   switch (text.type) {
     case 'anchor':
       return element('a', 'tg-anchor', '', { id: anchorId(text.name) })
@@ -159,7 +165,7 @@ export function richTextToHtml(text: RichText | undefined, options: RichOptions 
 }
 
 const creditToHtml = (credit: RichText | undefined, options: RichOptions) =>
-  credit === undefined ? '' : element('cite', 'tg-credit', richTextToHtml(credit, options))
+  credit === undefined ? '' : element('div', 'tg-credit', `<cite>${richTextToHtml(credit, options)}</cite>`)
 
 function captionToHtml(block: RichBlock, options: RichOptions): string {
   if (block.caption === undefined) return ''
@@ -168,14 +174,20 @@ function captionToHtml(block: RichBlock, options: RichOptions): string {
 }
 
 function listToHtml(items: readonly RichListItem[], options: RichOptions): string {
-  const html = items.map((item) => {
-    const checkbox = item.has_checkbox ? (item.is_checked ? '☑ ' : '☐ ') : ''
-    return element('li', 'tg-list-item', checkbox + blocksToHtml(item.blocks, options), {
-      value: item.value?.toString(),
-      type: item.type,
+  const listType = items[0]?.type
+  const html = items.map(({ blocks, has_checkbox, is_checked, value, type }) => {
+    const checkbox = has_checkbox ? (is_checked ? '☑ ' : '☐ ') : ''
+    // A `<p>` would push the text to the line after the checkbox.
+    const [first, ...rest] = blocks
+    const content = first?.type === 'paragraph'
+      ? richTextToHtml(first.text, options) + blocksToHtml(rest, options)
+      : blocksToHtml(blocks, options)
+    return element('li', 'tg-list-item', checkbox + content, {
+      value: value?.toString(),
+      type: type === listType ? undefined : type,
     })
   })
-  return element(items.some(({ value }) => value !== undefined) ? 'ol' : 'ul', 'tg-list', html.join(''))
+  return element(items.some(({ value }) => value !== undefined) ? 'ol' : 'ul', 'tg-list', html.join(''), { type: listType })
 }
 
 const span = (count: number | undefined) => count !== undefined && count > 1 ? String(count) : undefined
@@ -200,7 +212,9 @@ function tableToHtml(block: RichBlock, options: RichOptions): string {
   const caption = block.caption === undefined
     ? ''
     : element('caption', 'tg-caption', richTextToHtml(block.caption as RichText, options))
-  return element('table', className, `${caption}<tbody>${rows.join('')}</tbody>`)
+  return element('table', className, `${caption}<tbody>${rows.join('')}</tbody>`, {
+    border: block.is_bordered ? '1' : undefined,
+  })
 }
 
 const MEDIA_TAGS: Record<string, string> = { video: 'video', animation: 'video', audio: 'audio', voice_note: 'audio' }
@@ -237,7 +251,7 @@ function blockToHtml(block: RichBlock, options: RichOptions): string {
     case 'heading':
       return element(`h${Math.min(6, Math.max(1, Math.trunc(Number(block.size)) || 1))}`, 'tg-heading', text())
     case 'pre':
-      return wrap(elementsFor({ type: 'pre', language: block.language }, plainText(block.text), options), text())
+      return wrap(elementsFor({ type: 'pre', language: block.language }, plainText(block.text), options), textToHtml(block.text, options, '\n'))
     case 'footer':
       return element('footer', 'tg-footer', text())
     case 'divider':
@@ -253,7 +267,7 @@ function blockToHtml(block: RichBlock, options: RichOptions): string {
     case 'expandable_blockquote':
       return element('blockquote', 'tg-expandable-blockquote', blocks() + credit())
     case 'pullquote':
-      return element('aside', 'tg-pullquote', text() + credit())
+      return element('blockquote', 'tg-pullquote', text() + credit())
     case 'collage':
     case 'slideshow':
       return element('figure', `tg-${block.type}`, blocks() + captionToHtml(block, options))

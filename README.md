@@ -47,7 +47,8 @@ messageToHtml({
 - `safeUrl(url)` returns the URL, or `undefined` if its scheme is not `http`, `https`, `ftp`, `mailto`, `tel`, `tg`,
   `ton` or `tonsite`. An address without a scheme gets `http://`.
 
-Line breaks stay `\n`. Show them with `white-space: pre-wrap`, or replace them with `<br>`.
+In a text with entities line breaks stay `\n`: show them with `white-space: pre-wrap`, or replace them with `<br>`. In a
+rich message they are `<br>` already, except in code blocks and formulas.
 
 ### Output
 
@@ -55,7 +56,7 @@ Line breaks stay `\n`. Show them with `white-space: pre-wrap`, or replace them w
 |---|---|
 | `bold` | `<b class="tg-bold">` |
 | `italic` | `<i class="tg-italic">` |
-| `underline` | `<span class="tg-underline">` |
+| `underline` | `<u class="tg-underline">` |
 | `strikethrough` | `<del class="tg-strikethrough">` |
 | `spoiler` | `<span class="tg-spoiler">` |
 | `code` | `<code class="tg-code">` |
@@ -76,6 +77,14 @@ Line breaks stay `\n`. Show them with `white-space: pre-wrap`, or replace them w
 
 An unknown entity type leaves its text without a tag. A link with an unsafe address keeps its text and loses its `href`.
 
+The tags look right without a style sheet. The exception is `spoiler`: HTML has no tag for it, so hide the text yourself:
+
+```css
+.tg-spoiler:not(:hover) { filter: blur(4px); }
+```
+
+If the page drops classes, as help desks do, give it a style of its own: see [Your own tags](#your-own-tags).
+
 ### Rich messages
 
 Text inside a rich message gets the same tags as the entities above: `url` is rendered as `text_link` and
@@ -94,9 +103,9 @@ Text inside a rich message gets the same tags as the entities above: `url` is re
 | `paragraph`, `heading`, `footer` | `<p class="tg-paragraph">`, `<h1 class="tg-heading">` to `<h6>`, `<footer class="tg-footer">` |
 | `pre` | the same as the `pre` entity |
 | `mathematical_expression` | `<pre class="tg-math-block">` with the LaTeX source |
-| `list` | `<ul class="tg-list">` or `<ol>` with `<li class="tg-list-item">`; checkboxes are `☑` and `☐` |
-| `blockquote`, `expandable_blockquote`, `pullquote` | `<blockquote class="tg-blockquote">`, `tg-expandable-blockquote`, `<aside class="tg-pullquote">` |
-| `table` | `<table class="tg-table">`, also `tg-table-bordered`, `tg-table-striped`, `tg-table-compact` |
+| `list` | `<ul class="tg-list">` or `<ol type="…">` with `<li class="tg-list-item">`; checkboxes are `☑` and `☐`; the first paragraph of an item has no `<p>` |
+| `blockquote`, `expandable_blockquote`, `pullquote` | `<blockquote class="tg-blockquote">`, `tg-expandable-blockquote`, `tg-pullquote` |
+| `table` | `<table class="tg-table">`, also `tg-table-bordered` (with `border="1"`), `tg-table-striped`, `tg-table-compact` |
 | `details` | `<details class="tg-details"><summary class="tg-summary">` |
 | `divider`, `anchor` | `<hr class="tg-divider">`, `<a class="tg-anchor" id="tg-anchor-…">` |
 | `buttons` | `<p class="tg-buttons">` |
@@ -104,7 +113,7 @@ Text inside a rich message gets the same tags as the entities above: `url` is re
 | `photo`, `video`, `animation`, `audio`, `voice_note`, `document` | `<figure class="tg-photo">` and so on |
 | `collage`, `slideshow` | `<figure class="tg-collage">`, `<figure class="tg-slideshow">` with a figure for each file |
 
-Credits are `<cite class="tg-credit">`, captions `<figcaption class="tg-caption">`.
+Credits are `<div class="tg-credit"><cite>`, captions `<figcaption class="tg-caption">`.
 
 A message holds a `file_id`, not an address, so a file is shown as its name or kind (`[photo]`). To show the file itself,
 return its address from `mediaUrl`:
@@ -123,7 +132,7 @@ empty array for plain text. Attribute values are escaped for you.
 ```ts
 messageToHtml(message, {
   elements: (formatting, text, defaults) => {
-    if (formatting.type === 'underline') return [{ tag: 'u' }]
+    if (formatting.type === 'spoiler') return [{ tag: 'span', attributes: { style: 'background-color: #ccc' } }]
     if (formatting.type === 'hashtag') return []
     return defaults
   },
@@ -137,9 +146,9 @@ Tag and attribute names are written as they are: never take them from the messag
 
 ## Moving from @qz/telegram-entities-parser
 
-`new EntitiesParser().parse({ message })` becomes `messageToHtml(message)`. Tags and class names are the same. What
-differs:
+`new EntitiesParser().parse({ message })` becomes `messageToHtml(message)`. Class names are the same. What differs:
 
+- `underline` is `<u>`, not `<span>`;
 - text after the last entity and attribute values are escaped;
 - an entity inside another one, or crossing its end, no longer repeats text;
 - links with an unsafe scheme lose their `href`, and an address without a scheme gets `http://`;
@@ -159,6 +168,9 @@ pnpm check
 
 `test/rich.test.ts` lists every type from `@grammyjs/types`. After an update of that package the type check fails if the
 Bot API has a type the library does not know.
+
+Telegram's own examples of rich messages are in the bot [@richtextdemobot](https://t.me/richtextdemobot). Forward one to
+your bot to see the message as the Bot API delivers it.
 
 To release, raise `version` and publish a GitHub release with the tag `v<version>`: the `publish` workflow sends it to
 npm.

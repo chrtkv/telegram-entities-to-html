@@ -12,13 +12,14 @@ const user = { id: 5, is_bot: false, first_name: 'Ann' }
 const file = { file_id: 'f', file_unique_id: 'u' }
 const video = { ...file, width: 1, height: 1, duration: 1 }
 const caption = { text: 'c', credit: 'me' }
-const figcaption = '<figcaption class="tg-caption">c<cite class="tg-credit">me</cite></figcaption>'
+const credit = '<div class="tg-credit"><cite>me</cite></div>'
+const figcaption = `<figcaption class="tg-caption">c${credit}</figcaption>`
 
 // A type that Telegram adds breaks the type check here after an update of @grammyjs/types: add it to the library too.
 const texts: Cases<Exclude<Telegram.RichText, string | Telegram.RichText[]>> = {
   bold: [{ type: 'bold', text: 'x' }, '<b class="tg-bold">x</b>'],
   italic: [{ type: 'italic', text: 'x' }, '<i class="tg-italic">x</i>'],
-  underline: [{ type: 'underline', text: 'x' }, '<span class="tg-underline">x</span>'],
+  underline: [{ type: 'underline', text: 'x' }, '<u class="tg-underline">x</u>'],
   strikethrough: [{ type: 'strikethrough', text: 'x' }, '<del class="tg-strikethrough">x</del>'],
   spoiler: [{ type: 'spoiler', text: 'x' }, '<span class="tg-spoiler">x</span>'],
   date_time: [{ type: 'date_time', text: 'x', unix_time: 0, date_time_format: 'wDT' }, '<time class="tg-date-time" datetime="1970-01-01T00:00:00.000Z" data-date-time-format="wDT">x</time>'],
@@ -56,10 +57,10 @@ const blocks: Cases<Telegram.RichBlock> = {
   divider: [{ type: 'divider' }, '<hr class="tg-divider">'],
   mathematical_expression: [{ type: 'mathematical_expression', expression: 'a<b' }, '<pre class="tg-math-block">a&lt;b</pre>'],
   anchor: [{ type: 'anchor', name: 'n' }, '<a class="tg-anchor" id="tg-anchor-n"></a>'],
-  list: [{ type: 'list', items: [{ label: '•', blocks: [paragraph('x')] }] }, `<ul class="tg-list"><li class="tg-list-item">${p}</li></ul>`],
-  blockquote: [{ type: 'blockquote', blocks: [paragraph('x')], credit: 'me' }, `<blockquote class="tg-blockquote">${p}<cite class="tg-credit">me</cite></blockquote>`],
-  expandable_blockquote: [{ type: 'expandable_blockquote', blocks: [paragraph('x')], credit: 'me' }, `<blockquote class="tg-expandable-blockquote">${p}<cite class="tg-credit">me</cite></blockquote>`],
-  pullquote: [{ type: 'pullquote', text: 'x', credit: 'me' }, '<aside class="tg-pullquote">x<cite class="tg-credit">me</cite></aside>'],
+  list: [{ type: 'list', items: [{ label: '•', blocks: [paragraph('x')] }] }, '<ul class="tg-list"><li class="tg-list-item">x</li></ul>'],
+  blockquote: [{ type: 'blockquote', blocks: [paragraph('x')], credit: 'me' }, `<blockquote class="tg-blockquote">${p}${credit}</blockquote>`],
+  expandable_blockquote: [{ type: 'expandable_blockquote', blocks: [paragraph('x')], credit: 'me' }, `<blockquote class="tg-expandable-blockquote">${p}${credit}</blockquote>`],
+  pullquote: [{ type: 'pullquote', text: 'x', credit: 'me' }, `<blockquote class="tg-pullquote">x${credit}</blockquote>`],
   collage: [{ type: 'collage', blocks: [{ type: 'photo', photo: [] }], caption }, `<figure class="tg-collage"><figure class="tg-photo"><span class="tg-file">[photo]</span></figure>${figcaption}</figure>`],
   slideshow: [{ type: 'slideshow', blocks: [], caption }, `<figure class="tg-slideshow">${figcaption}</figure>`],
   table: [{ type: 'table', cells: [[{ text: 'x', align: 'left', valign: 'top' }]] }, '<table class="tg-table"><tbody><tr><td class="tg-table-cell" align="left" valign="top">x</td></tr></tbody></table>'],
@@ -122,15 +123,33 @@ describe('rich messages', () => {
     assert.equal(messageToHtml({ rich_message: message }), p + p)
   })
 
-  it('renders ordered lists and checkboxes', () => {
+  it('renders ordered lists', () => {
+    const item = { label: '', blocks: [paragraph('x')] }
     assert.equal(
-      render({ type: 'list', items: [{ label: 'c.', blocks: [paragraph('x')], value: 3, type: 'a' }] }),
-      `<ol class="tg-list"><li class="tg-list-item" value="3" type="a">${p}</li></ol>`,
+      render({ type: 'list', items: [{ ...item, value: 3, type: 'a' }, { ...item, value: 4, type: 'a' }, { ...item, value: 5, type: 'I' }] }),
+      '<ol class="tg-list" type="a"><li class="tg-list-item" value="3">x</li><li class="tg-list-item" value="4">x</li>'
+      + '<li class="tg-list-item" value="5" type="I">x</li></ol>',
     )
+  })
+
+  it('keeps the first paragraph of a list item on the line of its checkbox', () => {
+    const nested: Telegram.RichBlock = { type: 'list', items: [{ label: '', blocks: [paragraph('y')] }] }
     assert.equal(
-      render({ type: 'list', items: [{ label: '', blocks: [], has_checkbox: true, is_checked: true }, { label: '', blocks: [], has_checkbox: true }] }),
-      '<ul class="tg-list"><li class="tg-list-item">☑ </li><li class="tg-list-item">☐ </li></ul>',
+      render({ type: 'list', items: [
+        { label: '', blocks: [paragraph('x'), paragraph('x'), nested], has_checkbox: true, is_checked: true },
+        { label: '', blocks: [nested, paragraph('x')], has_checkbox: true },
+        { label: '', blocks: [] },
+      ] }),
+      `<ul class="tg-list"><li class="tg-list-item">☑ x${p}<ul class="tg-list"><li class="tg-list-item">y</li></ul></li>`
+      + `<li class="tg-list-item">☐ <ul class="tg-list"><li class="tg-list-item">y</li></ul>${p}</li><li class="tg-list-item"></li></ul>`,
     )
+  })
+
+  it('turns line breaks into <br>, except in code blocks and formulas', () => {
+    assert.equal(render(paragraph(['a\nb', { type: 'bold', text: 'c\nd' }])), '<p class="tg-paragraph">a<br>b<b class="tg-bold">c<br>d</b></p>')
+    assert.equal(render({ type: 'pre', text: ['a\n', { type: 'bold', text: 'b\nc' }] }), '<pre class="tg-pre">a\n<b class="tg-bold">b\nc</b></pre>')
+    assert.equal(render({ type: 'mathematical_expression', expression: 'a\nb' }), '<pre class="tg-math-block">a\nb</pre>')
+    assert.equal(richTextToHtml({ type: 'mathematical_expression', expression: 'a\nb' }), '<code class="tg-math">a\nb</code>')
   })
 
   it('renders table headers, spans, styles and the caption', () => {
@@ -143,7 +162,7 @@ describe('rich messages', () => {
         is_compact: true,
         caption: { type: 'bold', text: 'c' },
       }),
-      '<table class="tg-table tg-table-bordered tg-table-striped tg-table-compact"><caption class="tg-caption"><b class="tg-bold">c</b></caption>'
+      '<table class="tg-table tg-table-bordered tg-table-striped tg-table-compact" border="1"><caption class="tg-caption"><b class="tg-bold">c</b></caption>'
       + '<tbody><tr><th class="tg-table-cell" colspan="2" rowspan="3" align="center" valign="middle">x</th></tr>'
       + '<tr><td class="tg-table-cell" align="left" valign="top"></td></tr></tbody></table>',
     )

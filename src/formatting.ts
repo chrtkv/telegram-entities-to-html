@@ -47,7 +47,7 @@ const SIMPLE_ELEMENTS: Record<string, [tag: string, className: string]> = {
   subscript: ['sub', 'tg-subscript'],
   superscript: ['sup', 'tg-superscript'],
   ton_address: ['span', 'tg-ton-address'],
-  underline: ['span', 'tg-underline'],
+  underline: ['u', 'tg-underline'],
 }
 
 const link = (className: string, href: string | undefined): HtmlElement[] =>
