@@ -1,0 +1,54 @@
+{
+  "name": "telegram-entities-to-html",
+  "version": "0.1.0",
+  "description": "Convert Telegram message entities to safe, properly nested HTML. No dependencies.",
+  "keywords": [
+    "telegram",
+    "telegram-bot",
+    "bot-api",
+    "entities",
+    "html",
+    "grammy",
+    "telegraf"
+  ],
+  "license": "MIT",
+  "author": "chrtkv",
+  "homepage": "https://github.com/chrtkv/telegram-entities-to-html#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chrtkv/telegram-entities-to-html.git"
+  },
+  "bugs": "https://github.com/chrtkv/telegram-entities-to-html/issues",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "lint": "eslint .",
+    "test": "node --test test/*.test.ts",
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "prepack": "pnpm check && pnpm build"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@stylistic/eslint-plugin": "^6.1.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}
