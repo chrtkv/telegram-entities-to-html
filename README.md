@@ -87,6 +87,8 @@ If the page drops classes, as help desks do, give it a style of its own: see [Yo
 
 ### Rich messages
 
+#### Text
+
 Text inside a rich message gets the same tags as the entities above: `url` is rendered as `text_link` and
 `email_address` as `email`, and the `elements` option sees them under these names. The rest:
 
@@ -97,6 +99,8 @@ Text inside a rich message gets the same tags as the entities above: `url` is re
 | `anchor`, `anchor_link` | `<a class="tg-anchor" id="tg-anchor-…">`, `<a class="tg-anchor-link" href="#tg-anchor-…">` |
 | `reference`, `reference_link` | `<span class="tg-reference" id="tg-reference-…">`, `<a class="tg-reference-link" href="#tg-reference-…">` |
 | `button` | `<a class="tg-button" href="…">` if it opens a URL, otherwise `<span class="tg-button">` |
+
+#### Blocks
 
 | Block | HTML |
 |---|---|

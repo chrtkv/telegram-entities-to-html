@@ -1,6 +1,6 @@
 {
   "name": "telegram-entities-to-html",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Convert Telegram message entities and rich messages to safe, properly nested HTML. No dependencies.",
   "keywords": [
     "telegram",
