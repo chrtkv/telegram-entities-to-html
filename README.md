@@ -7,7 +7,7 @@ web page.
 - **Safe.** All text and attribute values are escaped. Links keep only known schemes, so `javascript:` never gets into
   an `href`.
 - **Correct.** Nested and overlapping entities become properly nested tags; no text is lost or repeated.
-- **Complete.** Every entity, text and block type of the Bot API as of 2026-11-22. A newer type keeps its text.
+- **Complete.** Every entity, text and block type of Bot API 10.5 (2026-11-22). A newer type keeps its text.
 - **Small.** No dependencies, works in Node.js and browsers.
 
 ## Install
@@ -15,6 +15,8 @@ web page.
 ```bash
 npm install telegram-entities-to-html
 ```
+
+It is an ES module with its types included. In Node.js it needs version 22 or later.
 
 ## Usage
 
@@ -46,6 +48,9 @@ messageToHtml({
 - `escapeHtml(text)` escapes text for HTML content and quoted attributes.
 - `safeUrl(url)` returns the URL, or `undefined` if its scheme is not `http`, `https`, `ftp`, `mailto`, `tel`, `tg`,
   `ton` or `tonsite`. An address without a scheme gets `http://`.
+
+`options` can have [`elements`](#your-own-tags), which changes the tags, and [`mediaUrl`](#blocks), which gives the
+files of a rich message an address.
 
 In a text with entities line breaks stay `\n`: show them with `white-space: pre-wrap`, or replace them with `<br>`. In a
 rich message they are `<br>` already, except in code blocks and formulas.
@@ -83,7 +88,7 @@ The tags look right without a style sheet. The exception is `spoiler`: HTML has 
 .tg-spoiler:not(:hover) { filter: blur(4px); }
 ```
 
-If the page drops classes, as help desks do, give it a style of its own: see [Your own tags](#your-own-tags).
+If the page drops classes, as help desks do, give the spoiler an inline style: see [Your own tags](#your-own-tags).
 
 ### Rich messages
 
@@ -102,6 +107,9 @@ Text inside a rich message gets the same tags as the entities above: `url` is re
 
 #### Blocks
 
+A rich message is a list of blocks, and some of them, such as quotes, lists and `details`, hold blocks of their own. A
+block of an unknown type becomes a paragraph with its text. A right-to-left message is wrapped in `<div dir="rtl">`.
+
 | Block | HTML |
 |---|---|
 | `paragraph`, `heading`, `footer` | `<p class="tg-paragraph">`, `<h1 class="tg-heading">` to `<h6>`, `<footer class="tg-footer">` |
@@ -109,29 +117,33 @@ Text inside a rich message gets the same tags as the entities above: `url` is re
 | `mathematical_expression` | `<pre class="tg-math-block">` with the LaTeX source |
 | `list` | `<ul class="tg-list">` or `<ol type="…">` with `<li class="tg-list-item">`; checkboxes are `☑` and `☐`; the first paragraph of an item has no `<p>` |
 | `blockquote`, `expandable_blockquote`, `pullquote` | `<blockquote class="tg-blockquote">`, `tg-expandable-blockquote`, `tg-pullquote` |
-| `table` | `<table class="tg-table">`, also `tg-table-bordered` (with `border="1"`), `tg-table-striped`, `tg-table-compact` |
+| `table` | `<table class="tg-table">`, also `tg-table-bordered` (with `border="1"`), `tg-table-striped`, `tg-table-compact`; cells are `<td class="tg-table-cell">` or `<th>`, the caption is `<caption class="tg-caption">` |
 | `details` | `<details class="tg-details"><summary class="tg-summary">` |
 | `divider`, `anchor` | `<hr class="tg-divider">`, `<a class="tg-anchor" id="tg-anchor-…">` |
 | `buttons` | `<p class="tg-buttons">` |
-| `map` | `<figure class="tg-map">` with a link to OpenStreetMap |
+| `map` | `<figure class="tg-map">` with `<a class="tg-location">`, a link to OpenStreetMap |
 | `photo`, `video`, `animation`, `audio`, `voice_note`, `document` | `<figure class="tg-photo">` and so on |
 | `collage`, `slideshow` | `<figure class="tg-collage">`, `<figure class="tg-slideshow">` with a figure for each file |
 
-Credits are `<div class="tg-credit"><cite>`, captions `<figcaption class="tg-caption">`.
+Credits are `<div class="tg-credit"><cite>`, captions of figures `<figcaption class="tg-caption">`.
 
-A message holds a `file_id`, not an address, so a file is shown as its name or kind (`[photo]`). To show the file itself,
-return its address from `mediaUrl`:
+A message holds a `file_id`, not an address, so a file is shown as its name or kind:
+`<span class="tg-file">[photo]</span>`. Return its address from `mediaUrl` to get an `<img>`, `<video>`, `<audio>` or,
+for a document, a link. The address is escaped, but its scheme is not checked.
 
 ```ts
-richMessageToHtml(message.rich_message, {
-  mediaUrl: block => block.type === 'photo' ? myUrls.get(block.photo?.at(-1)?.file_id) : undefined,
+messageToHtml(message, {
+  mediaUrl: (block) => {
+    const fileId = block.photo?.at(-1)?.file_id
+    return fileId && myUrls.get(fileId)
+  },
 })
 ```
 
 ### Your own tags
 
-`elements` chooses what a piece of formatted text is wrapped in, outermost first. Return `defaults` to keep the standard elements, or an
-empty array for plain text. Attribute values are escaped for you.
+`elements` chooses what a piece of formatted text is wrapped in, outermost first. Return `defaults` to keep the standard
+elements, or an empty array for plain text. Attribute values are escaped for you.
 
 ```ts
 messageToHtml(message, {
@@ -159,7 +171,8 @@ Tag and attribute names are written as they are: never take them from the messag
 - spaces are removed from `tel:` addresses;
 - `date_time`, `bank_card_number`, `ton_address` and rich messages are supported;
 - a message without text gives an empty string instead of an error;
-- the `elements` option replaces renderer classes.
+- the `elements` option replaces renderer classes;
+- there is no `textSanitizer`: text is always escaped.
 
 ## Development
 
